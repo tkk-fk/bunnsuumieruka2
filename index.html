@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>分数計算見える化アプリ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #f0f4f8;
+      font-family: 'Helvetica Neue', Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+    }
+    .canvas-container {
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+      min-height: 560px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden; /* はみ出しを“切らない”ようSVG内で折り返す */
+      padding: 40px;
+    }
+    svg { flex-shrink: 0; transition: all 0.3s ease; }
+
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    .fraction-input-group {
+      background: #ffffff;
+      padding: 0.75rem;
+      border-radius: 1rem;
+      border: 2px solid #e2e8f0;
+      transition: border-color 0.2s;
+    }
+    .fraction-input-group:focus-within { border-color: #3b82f6; }
+
+    .type-selector {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: #f8fafc;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      z-index: 10;
+    }
+
+    .op-btn {
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 2px solid transparent;
+    }
+    .op-active { background-color: #3b82f6; color: white; }
+    .op-inactive { background-color: #f1f5f9; color: #94a3b8; }
+
+    .tiny-label{
+      font-size: 11px;
+      font-weight: 800;
+      color: #64748b;
+      line-height: 1;
+      margin-bottom: 6px;
+      letter-spacing: .02em;
+      user-select:none;
+    }
+
+    .tool-btn {
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 14px;
+      font-weight: 900;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+      transition: all .15s ease;
+      white-space: nowrap;
+    }
+    .tool-btn:active { transform: scale(.98); }
+    .tool-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    .tool-btn.on{
+      border-color:#f59e0b;
+      color:#92400e;
+      background:#fff7ed;
+    }
+    .tool-btn.blue-on{
+      border-color:#60a5fa;
+      color:#1d4ed8;
+      background:#eff6ff;
+    }
+    .tool-btn.purple-on{
+      border-color:#a78bfa;
+      color:#6d28d9;
+      background:#f5f3ff;
+    }
+  </style>
+</head>
+
+<body class="p-4 md:p-8">
+  <div class="max-w-6xl mx-auto">
+    <header class="text-center mb-6">
+      <h1 class="text-3xl font-black text-slate-800 tracking-tight">分数計算見える化</h1>
+    </header>
+
+    <div class="bg-white p-6 rounded-3xl shadow-sm mb-6 border border-slate-200">
+      <div class="flex flex-wrap items-center justify-center gap-4">
+
+        <!-- 分数1 -->
+        <div class="fraction-input-group flex items-center gap-3 border-blue-200">
+          <div class="flex flex-col items-center">
+            <div class="tiny-label">整数</div>
+            <input type="number" id="w1" value="0" min="0" max="100"
+                   class="w-12 p-2 text-center border border-slate-200 rounded text-xl font-bold outline-none">
+          </div>
+
+          <div class="flex flex-col items-center">
+            <div class="tiny-label">分子</div>
+            <input type="number" id="n1" value="2" min="0" max="999"
+                   class="w-12 p-1 text-center border border-blue-100 rounded text-lg outline-none">
+            <div class="w-14 h-0.5 bg-slate-800 my-1"></div>
+            <div class="tiny-label">分母</div>
+            <input type="number" id="d1" value="3" min="1" max="999"
+                   class="w-12 p-1 text-center border border-blue-100 rounded text-lg outline-none">
+          </div>
+        </div>
+
+        <!-- 演算子切り替え -->
+        <div class="flex flex-col gap-1">
+          <button id="plusBtn" class="op-btn op-active">＋</button>
+          <button id="minusBtn" class="op-btn op-inactive">－</button>
+        </div>
+
+        <!-- 分数2 -->
+        <div class="fraction-input-group flex items-center gap-3 border-green-200">
+          <div class="flex flex-col items-center">
+            <div class="tiny-label">整数</div>
+            <input type="number" id="w2" value="0" min="0" max="100"
+                   class="w-12 p-2 text-center border border-slate-200 rounded text-xl font-bold outline-none">
+          </div>
+
+          <div class="flex flex-col items-center">
+            <div class="tiny-label">分子</div>
+            <input type="number" id="n2" value="1" min="0" max="999"
+                   class="w-12 p-1 text-center border border-green-100 rounded text-lg outline-none">
+            <div class="w-14 h-0.5 bg-slate-800 my-1"></div>
+            <div class="tiny-label">分母</div>
+            <input type="number" id="d2" value="3" min="1" max="999"
+                   class="w-12 p-1 text-center border border-green-100 rounded text-lg outline-none">
+          </div>
+        </div>
+
+        <button id="calcBtn"
+                class="bg-blue-600 hover:bg-blue-700 text-white font-black w-14 h-14 rounded-2xl transition duration-200 text-3xl shadow-lg shadow-blue-200 active:scale-95 flex items-center justify-center">
+          ＝
+        </button>
+
+        <div class="flex items-center gap-3">
+          <div id="answerText" class="text-3xl font-black text-slate-800 min-w-[130px] flex items-center"></div>
+
+          <div class="flex items-center gap-2">
+            <button id="demoBtn" class="tool-btn" disabled>通分</button>
+            <button id="reduceBtn" class="tool-btn" disabled>約分</button>
+            <button id="improperBtn" class="tool-btn" disabled>仮分数</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultContainer" class="canvas-container">
+      <div class="type-selector">
+        <label class="flex items-center gap-2 cursor-pointer group">
+          <input type="radio" name="type" value="circle" checked class="w-4 h-4 accent-blue-600">
+          <span class="text-xs font-bold text-slate-500 group-hover:text-blue-600 transition-colors">◯ えん</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer group">
+          <input type="radio" name="type" value="square" class="w-4 h-4 accent-blue-600">
+          <span class="text-xs font-bold text-slate-500 group-hover:text-blue-600 transition-colors">□ しかく</span>
+        </label>
+      </div>
+
+      <svg id="visualizer" width="1000" height="520" viewBox="0 0 1000 520"></svg>
+
+      <div id="explanation"
+           class="mt-6 p-6 bg-yellow-50 rounded-2xl border-l-4 border-yellow-400 text-slate-700 max-w-2xl w-full hidden">
+      </div>
+    </div>
+  </div>
+
+<script>
+  const calcBtn = document.getElementById('calcBtn');
+  const plusBtn = document.getElementById('plusBtn');
+  const minusBtn = document.getElementById('minusBtn');
+  const visualizer = document.getElementById('visualizer');
+  const answerText = document.getElementById('answerText');
+  const explanation = document.getElementById('explanation');
+  const typeInputs = document.querySelectorAll('input[name="type"]');
+
+  const reduceBtn = document.getElementById('reduceBtn');
+  const demoBtn = document.getElementById('demoBtn');
+  const improperBtn = document.getElementById('improperBtn');
+
+  let currentOp = '+';
+  let showCommonizeDemo = false;
+  let isReducedMode = false;
+  let isImproperMode = false;
+
+  const COLOR1 = '#3b82f6';
+  const COLOR2 = '#22c55e';
+  const COLOR_SUB = '#ef4444';
+  const COLOR_EMPTY = '#f1f5f9';
+
+  // まとめ表示（A）
+  const COMPACT_WHOLE_THRESHOLD = 2;
+
+  // レイアウト
+  const SVG_W = 1000;
+  const MARGIN_X = 60;
+  const OP_BLOCK = 64;     // 演算子ブロック幅
+  const GAP = 18;          // ブロック間余白
+  const WRAP_SCALE_THRESHOLD = 0.75; // 結果が窮屈なら2段目に落とす
+
+  let lastAnswerBase = null;
+  let lastAnswerReduced = null;
+
+  // 描画の親を切り替える（<g>への描画に必須）
+  let DRAW_PARENT = visualizer;
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function withParent(parent, fn){
+    const prev = DRAW_PARENT;
+    DRAW_PARENT = parent;
+    fn();
+    DRAW_PARENT = prev;
+  }
+
+  calcBtn.addEventListener('click', calculateAndDraw);
+  typeInputs.forEach(input => input.addEventListener('change', calculateAndDraw));
+
+  plusBtn.addEventListener('click', () => {
+    currentOp = '+';
+    plusBtn.className = 'op-btn op-active';
+    minusBtn.className = 'op-btn op-inactive';
+    calculateAndDraw();
+  });
+
+  minusBtn.addEventListener('click', () => {
+    currentOp = '-';
+    plusBtn.className = 'op-btn op-inactive';
+    minusBtn.className = 'op-btn op-active';
+    calculateAndDraw();
+  });
+
+  reduceBtn.addEventListener('click', () => {
+    if (!lastAnswerBase || !lastAnswerReduced) return;
+    if (reduceBtn.disabled) return;
+    isReducedMode = !isReducedMode;
+    renderAnswer();
+    updateReduceButtonUI();
+  });
+
+  demoBtn.addEventListener('click', () => {
+    if (demoBtn.disabled) return;
+    showCommonizeDemo = !showCommonizeDemo;
+    updateDemoButtonUI();
+    calculateAndDraw();
+  });
+
+  improperBtn.addEventListener('click', () => {
+    if (improperBtn.disabled) return;
+    isImproperMode = !isImproperMode;
+    renderAnswer();
+    updateImproperButtonUI();
+  });
+
+  function calculateAndDraw() {
+    const w1 = parseInt(document.getElementById('w1').value) || 0;
+    const n1 = parseInt(document.getElementById('n1').value) || 0;
+    const d1 = parseInt(document.getElementById('d1').value) || 1;
+
+    const w2 = parseInt(document.getElementById('w2').value) || 0;
+    const n2 = parseInt(document.getElementById('n2').value) || 0;
+    const d2 = parseInt(document.getElementById('d2').value) || 1;
+
+    const type = document.querySelector('input[name="type"]:checked').value;
+
+    // 同分母なら通分図は不要
+    if (d1 === d2) showCommonizeDemo = false;
+    updateDemoButtonUI(d1, d2);
+
+    if (d1 <= 0 || d2 <= 0) {
+      showError("分母は1以上にしてください");
+      answerText.innerHTML = '';
+      explanation.classList.add('hidden');
+      resetAnswerState();
+      return;
+    }
+
+    const commonDen = getLCM(d1, d2);
+
+    const totalUnits1 = (w1 * d1 + n1) * (commonDen / d1);
+    const totalUnits2 = (w2 * d2 + n2) * (commonDen / d2);
+
+    let sumUnits = (currentOp === '+')
+      ? (totalUnits1 + totalUnits2)
+      : (totalUnits1 - totalUnits2);
+
+    if (sumUnits < 0) {
+      showError("答えがマイナスになる計算はまだできません");
+      answerText.innerHTML = '';
+      explanation.classList.add('hidden');
+      resetAnswerState();
+      return;
+    }
+
+    const resultW = Math.floor(sumUnits / commonDen);
+    const resultN = sumUnits % commonDen;
+
+    lastAnswerBase = { w: resultW, n: resultN, d: commonDen };
+    lastAnswerReduced = computeReducedAnswer(resultW, resultN, commonDen);
+    isReducedMode = false;
+
+    renderAnswer();
+    updateReduceButtonUI();
+    updateImproperButtonUI();
+
+    drawFractions(w1, n1, d1, w2, n2, d2, totalUnits1, totalUnits2, commonDen, type, showCommonizeDemo);
+    showExplanation(d1, d2, commonDen, lastAnswerReduced);
+  }
+
+  function renderAnswer(){
+    if (!lastAnswerBase){
+      answerText.innerHTML = '';
+      return;
+    }
+    const a = isReducedMode ? lastAnswerReduced : lastAnswerBase;
+
+    if (isImproperMode){
+      const num = (a.w * a.d) + a.n;
+      updateAnswerLabelImproper(num, a.d);
+    } else {
+      updateAnswerLabelMixed(a.w, a.n, a.d);
+    }
+  }
+
+  function resetAnswerState(){
+    lastAnswerBase = null;
+    lastAnswerReduced = null;
+    isReducedMode = false;
+
+    reduceBtn.disabled = true;
+    reduceBtn.classList.remove('on');
+    reduceBtn.textContent = '約分';
+
+    improperBtn.disabled = true;
+    improperBtn.classList.remove('purple-on');
+    improperBtn.textContent = '仮分数';
+  }
+
+  function updateDemoButtonUI(d1, d2){
+    const enabled = (d1 !== undefined && d2 !== undefined) ? (d1 !== d2) : false;
+    demoBtn.disabled = !enabled;
+
+    if (!enabled){
+      demoBtn.classList.remove('blue-on');
+      demoBtn.textContent = '通分';
+      return;
+    }
+    if (showCommonizeDemo){
+      demoBtn.classList.add('blue-on');
+      demoBtn.textContent = '通分を隠す';
+    } else {
+      demoBtn.classList.remove('blue-on');
+      demoBtn.textContent = '通分';
+    }
+  }
+
+  function updateReduceButtonUI(){
+    if (!lastAnswerBase || !lastAnswerReduced){
+      reduceBtn.disabled = true;
+      reduceBtn.classList.remove('on');
+      reduceBtn.textContent = '約分';
+      return;
+    }
+    const canReduce = (lastAnswerReduced.gcd > 1) && (lastAnswerBase.n > 0);
+    reduceBtn.disabled = !canReduce;
+
+    if (!canReduce){
+      reduceBtn.classList.remove('on');
+      reduceBtn.textContent = '約分';
+      return;
+    }
+    if (isReducedMode){
+      reduceBtn.classList.add('on');
+      reduceBtn.textContent = '元に戻す';
+    } else {
+      reduceBtn.classList.remove('on');
+      reduceBtn.textContent = '約分';
+    }
+  }
+
+  function updateImproperButtonUI(){
+    const enabled = !!lastAnswerBase;
+    improperBtn.disabled = !enabled;
+
+    if (!enabled){
+      improperBtn.classList.remove('purple-on');
+      improperBtn.textContent = '仮分数';
+      return;
+    }
+    if (isImproperMode){
+      improperBtn.classList.add('purple-on');
+      improperBtn.textContent = '帯分数';
+    } else {
+      improperBtn.classList.remove('purple-on');
+      improperBtn.textContent = '仮分数';
+    }
+  }
+
+  function computeReducedAnswer(w, n, d){
+    if (n === 0) return { w, n, d, gcd: 1 };
+    const g = gcd(n, d);
+    return { w, n: n / g, d: d / g, gcd: g };
+  }
+
+  function gcd(a, b){
+    a = Math.abs(a); b = Math.abs(b);
+    while (b !== 0) {
+      const t = a % b;
+      a = b;
+      b = t;
+    }
+    return a || 1;
+  }
+
+  function getLCM(a, b) {
+    return (a * b) / gcd(a, b);
+  }
+
+  // 帯分数表示
+  function updateAnswerLabelMixed(w, n, d) {
+    if (w === 0 && n === 0) {
+      answerText.innerHTML = `<span>0</span>`;
+      return;
+    }
+    let html = '<div class="flex items-center gap-2">';
+    if (w > 0) html += `<span>${w}</span>`;
+    if (n > 0) {
+      html += `
+        <div class="flex flex-col items-center text-xl leading-none">
+          <span>${n}</span>
+          <div class="w-full h-0.5 bg-slate-800 my-1"></div>
+          <span>${d}</span>
+        </div>`;
+    }
+    html += '</div>';
+    answerText.innerHTML = html;
+  }
+
+  // 仮分数表示
+  function updateAnswerLabelImproper(num, d){
+    if (num === 0) {
+      answerText.innerHTML = `<span>0</span>`;
+      return;
+    }
+    answerText.innerHTML = `
+      <div class="flex flex-col items-center leading-none">
+        <span class="text-2xl">${num}</span>
+        <div class="w-full h-0.5 bg-slate-800 my-1"></div>
+        <span class="text-2xl">${d}</span>
+      </div>`;
+  }
+
+  // ---- 図の寸法 ----
+  function metrics(type){
+    const gap = 30;
+    if (type === 'circle') return { size: 50, gap, step: 100 + gap, tokenW: 70 };
+    return { size: 90, gap, step: 90 + gap, tokenW: 70 };
+  }
+
+  // ====== ここが修正の中核：必要幅を見積もり → ずれないように配置 → 収まらない結果は2段目へ ======
+  function estimateShapeCount(units1, units2, den, type, isSubtraction){
+    const m = metrics(type);
+    const displayUnits = isSubtraction ? units1 : (units1 + units2);
+    const whole = Math.floor(displayUnits / den);
+
+    // 0 は「0」表示にする（幅は tokenW）
+    if (displayUnits === 0) return { count: 0, width: m.tokenW };
+
+    // compactかどうか
+    const compact = whole >= COMPACT_WHOLE_THRESHOLD;
+
+    if (!compact) {
+      const shapesNeeded = Math.max(1, Math.ceil(displayUnits / den));
+      const w = shapesNeeded * (type === 'circle' ? 100 : 90) + (shapesNeeded - 1) * m.gap;
+      return { count: shapesNeeded, width: w };
+    }
+
+    // compact：加算
+    if (!isSubtraction){
+      let shapes = 0;
+
+      const blueFull = Math.floor(units1 / den);
+      const blueRem  = units1 % den;
+      shapes += (blueFull > 0) ? ((blueFull >= COMPACT_WHOLE_THRESHOLD) ? 1 : blueFull) : 0;
+      if (blueRem > 0) shapes += 1;
+
+      let greenLeft = units2;
+      if (blueRem > 0){
+        const putGreen = Math.min(den - blueRem, greenLeft);
+        greenLeft -= putGreen;
+      }
+
+      const greenFull = Math.floor(greenLeft / den);
+      const greenRem  = greenLeft % den;
+      shapes += (greenFull > 0) ? ((greenFull >= COMPACT_WHOLE_THRESHOLD) ? 1 : greenFull) : 0;
+      if (greenRem > 0) shapes += 1;
+
+      const w = shapes * (type === 'circle' ? 100 : 90) + (shapes - 1) * m.gap;
+      return { count: shapes, width: w };
+    }
+
+    // compact：減算
+    let shapes = 0;
+    const remain = Math.max(0, units1 - units2);
+    let subLeft = Math.max(0, units2);
+
+    const remainFull = Math.floor(remain / den);
+    const remainRem  = remain % den;
+
+    if (remainFull > 0) shapes += (remainFull >= COMPACT_WHOLE_THRESHOLD) ? 1 : remainFull;
+
+    if (remainRem > 0){
+      shapes += 1; // 混在1枚
+      const subInThis = Math.min(den - remainRem, subLeft);
+      subLeft -= subInThis;
+    }
+
+    const subFull = Math.floor(subLeft / den);
+    const subRem  = subLeft % den;
+
+    if (subFull > 0) shapes += (subFull >= COMPACT_WHOLE_THRESHOLD) ? 1 : subFull;
+    if (subRem > 0) shapes += 1;
+
+    const w = shapes * (type === 'circle' ? 100 : 90) + (shapes - 1) * m.gap;
+    return { count: shapes, width: w };
+  }
+
+  function drawSectionAt(x, centerY, scale, drawFn){
+    const g = document.createElementNS(SVGNS, "g");
+    const ty = centerY * (1 - scale);
+    g.setAttribute("transform", `translate(${x}, ${ty}) scale(${scale})`);
+    visualizer.appendChild(g);
+    withParent(g, drawFn);
+  }
+
+  function drawOpAt(xCenter, y, text){
+    drawText(xCenter, y, text, "32px", "#cbd5e1");
+  }
+
+  function drawFractions(w1, n1, d1, w2, n2, d2, totalUnits1, totalUnits2, commonDen, type, showDemo) {
+    visualizer.innerHTML = '';
+    DRAW_PARENT = visualizer;
+    appendDefs();
+
+    const useDemo = (showDemo && d1 !== d2);
+
+    // 基本高さ
+    let H = useDemo ? 520 : 400;
+    const baseY = useDemo ? 390 : 220; // 計算列の中心Y
+    const topY  = 130;
+    const midY  = 250;
+
+    // SVG基本設定
+    visualizer.setAttribute("width", SVG_W);
+    visualizer.setAttribute("viewBox", `0 0 ${SVG_W} ${H}`);
+
+    // --- 通分デモ（そのまま。ただし“切れない”ように中身は折り返し不要なので固定） ---
+    if (useDemo) {
+      const leftX = 70;
+      const rightX = 540;
+
+      drawText(160, 60, "通分（つうぶん）", "20px", "#64748b");
+      drawText(210, 86, "まえ → つうぶんご（分母をそろえる）", "14px", "#94a3b8");
+
+      const unitsOrig1 = (w1 * d1 + n1);
+      const unitsOrig2 = (w2 * d2 + n2);
+
+      // ①
+      drawText(leftX + 180, 110, "分数①", "14px", "#94a3b8");
+      if (unitsOrig1 === 0) drawZeroToken(leftX + 40, topY, "0");
+      else drawCompositeSection(leftX, topY, unitsOrig1, 0, d1, COLOR1, COLOR1, type, false);
+
+      const k1 = commonDen / d1;
+      drawText(leftX + 255, topY + 8, "→", "26px", "#cbd5e1");
+      drawText(leftX + 255, topY + 34, `×${k1}`, "14px", "#94a3b8");
+
+      if (totalUnits1 === 0) drawZeroToken(leftX + 330, topY, "0");
+      else drawCompositeSection(leftX + 290, topY, totalUnits1, 0, commonDen, COLOR1, COLOR1, type, false);
+
+      // ②
+      drawText(rightX + 180, 110, "分数②", "14px", "#94a3b8");
+      if (unitsOrig2 === 0) drawZeroToken(rightX + 40, topY, "0");
+      else drawCompositeSection(rightX, topY, unitsOrig2, 0, d2, COLOR2, COLOR2, type, false);
+
+      const k2 = commonDen / d2;
+      drawText(rightX + 255, topY + 8, "→", "26px", "#cbd5e1");
+      drawText(rightX + 255, topY + 34, `×${k2}`, "14px", "#94a3b8");
+
+      if (totalUnits2 === 0) drawZeroToken(rightX + 330, topY, "0");
+      else drawCompositeSection(rightX + 290, topY, totalUnits2, 0, commonDen, COLOR2, COLOR2, type, false);
+
+      // セパレーター
+      const sep = document.createElementNS(SVGNS, "line");
+      sep.setAttribute("x1", 40);
+      sep.setAttribute("x2", SVG_W - 40);
+      sep.setAttribute("y1", midY);
+      sep.setAttribute("y2", midY);
+      sep.setAttribute("stroke", "#e2e8f0");
+      sep.setAttribute("stroke-width", "2");
+      visualizer.appendChild(sep);
+    }
+
+    // --- 計算列（ここを“幅見積もり→ずれない配置→折り返し”に変更） ---
+    const opSymbol = (currentOp === '+') ? "＋" : "－";
+
+    const est1 = estimateShapeCount(totalUnits1, 0, commonDen, type, false);
+    const est2 = estimateShapeCount(0, totalUnits2, commonDen, type, false);
+
+    // 結果の見積もり
+    let estR;
+    if (currentOp === '+') {
+      estR = estimateShapeCount(totalUnits1, totalUnits2, commonDen, type, false);
+    } else {
+      estR = estimateShapeCount(totalUnits1, totalUnits2, commonDen, type, true);
+    }
+
+    // 1行目に「分数① op 分数②」までは必ず置く（ここでズレないように可変配置）
+    let x = MARGIN_X;
+    const y1 = baseY;
+
+    // ①
+    drawSectionAt(x, y1, 1, () => {
+      if (totalUnits1 === 0) drawZeroToken(35, y1, "0");
+      else drawCompositeSection(0, y1, totalUnits1, 0, commonDen, COLOR1, COLOR1, type, false);
+    });
+    x += (est1.width || 0) + GAP;
+
+    // op
+    drawOpAt(x + OP_BLOCK/2, y1 + 10, opSymbol);
+    x += OP_BLOCK + GAP;
+
+    // ②
+    drawSectionAt(x, y1, 1, () => {
+      if (totalUnits2 === 0) drawZeroToken(35, y1, "0");
+      else drawCompositeSection(0, y1, 0, totalUnits2, commonDen, COLOR1, COLOR2, type, false);
+    });
+    x += (est2.width || 0) + GAP;
+
+    // ＝と結果を同じ行に置けるか判定
+    const remainingForSameLine = (SVG_W - MARGIN_X) - (x + OP_BLOCK + GAP); // ＝(OP_BLOCK) + gapの後の残り
+    const scaleSameLine = Math.min(1, remainingForSameLine / estR.width);
+
+    const shouldWrapResult = (scaleSameLine < WRAP_SCALE_THRESHOLD);
+
+    if (!shouldWrapResult) {
+      // 同じ行に ＝ と結果
+      drawOpAt(x + OP_BLOCK/2, y1 + 10, "＝");
+      x += OP_BLOCK + GAP;
+
+      const resultX = x;
+      const resultScale = Math.min(1, (SVG_W - MARGIN_X - resultX) / estR.width);
+
+      drawSectionAt(resultX, y1, resultScale, () => {
+        if (currentOp === '+') {
+          const sum = totalUnits1 + totalUnits2;
+          if (sum === 0) drawZeroToken(35, y1, "0");
+          else drawCompositeSection(0, y1, totalUnits1, totalUnits2, commonDen, COLOR1, COLOR2, type, false);
+        } else {
+          if (totalUnits1 === 0) drawZeroToken(35, y1, "0");
+          else drawCompositeSection(0, y1, totalUnits1, totalUnits2, commonDen, COLOR1, COLOR_EMPTY, type, true);
+        }
+      });
+    } else {
+      // 2段目に「＝ 結果」を落として、はみ出し＆ずれを防ぐ
+      H += 140;
+      visualizer.setAttribute("height", H);
+      visualizer.setAttribute("viewBox", `0 0 ${SVG_W} ${H}`);
+
+      const y2 = y1 + 130;
+
+      // ＝
+      drawOpAt(MARGIN_X + OP_BLOCK/2, y2 + 10, "＝");
+
+      const resultX = MARGIN_X + OP_BLOCK + GAP;
+      const resultScale = Math.min(1, (SVG_W - MARGIN_X - resultX) / estR.width);
+
+      drawSectionAt(resultX, y2, resultScale, () => {
+        if (currentOp === '+') {
+          const sum = totalUnits1 + totalUnits2;
+          if (sum === 0) drawZeroToken(35, y2, "0");
+          else drawCompositeSection(0, y2, totalUnits1, totalUnits2, commonDen, COLOR1, COLOR2, type, false);
+        } else {
+          if (totalUnits1 === 0) drawZeroToken(35, y2, "0");
+          else drawCompositeSection(0, y2, totalUnits1, totalUnits2, commonDen, COLOR1, COLOR_EMPTY, type, true);
+        }
+      });
+    }
+  }
+
+  // ====== 描画本体（あなたの直前版を維持しつつ、append先をDRAW_PARENTに変更） ======
+  function drawCompositeSection(startX, centerY, units1, units2, den, color1, color2, type, isSubtraction) {
+    const displayUnits = isSubtraction ? units1 : (units1 + units2);
+    const whole = Math.floor(displayUnits / den);
+    const shouldCompact = whole >= COMPACT_WHOLE_THRESHOLD;
+
+    if (!shouldCompact) {
+      drawCompositeSectionLegacy(startX, centerY, units1, units2, den, color1, color2, type, isSubtraction);
+      return;
+    }
+    if (isSubtraction) drawCompositeSectionCompactSub(startX, centerY, units1, units2, den, color1, type);
+    else drawCompositeSectionCompactAdd(startX, centerY, units1, units2, den, color1, color2, type);
+  }
+
+  function drawCompositeSectionLegacy(startX, centerY, units1, units2, den, color1, color2, type, isSubtraction) {
+    const m = metrics(type);
+    const size = m.size;
+
+    let displayUnits = isSubtraction ? units1 : (units1 + units2);
+    const shapesNeeded = Math.ceil(displayUnits / den) || 1;
+
+    for (let s = 0; s < shapesNeeded; s++) {
+      const x = startX + s * (((type === 'circle') ? size * 2 : size) + m.gap);
+
+      for (let i = 0; i < den; i++) {
+        const idx = s * den + i;
+
+        let fill = COLOR_EMPTY;
+        let stroke = "#ffffff";
+        let strokeWidth = (type === 'circle') ? "1.5" : "1";
+        let dash = null;
+
+        if (isSubtraction) {
+          if (idx < (units1 - units2)) {
+            fill = color1;
+          } else if (idx < units1) {
+            fill = "url(#subHatch)";
+            stroke = COLOR_SUB;
+            strokeWidth = "2";
+            dash = "4 3";
+          } else {
+            fill = COLOR_EMPTY;
+          }
+        } else {
+          if (idx < units1) fill = color1;
+          else if (idx < (units1 + units2)) fill = color2;
+          else fill = COLOR_EMPTY;
+        }
+
+        if (type === 'circle') drawCircleSlice(x + size, centerY, size, i, den, fill, stroke, strokeWidth, dash);
+        else drawSquareSlice(x, centerY - size/2, size, i, den, fill, stroke, strokeWidth, dash);
+      }
+
+      drawOutline(x, centerY, size, type);
+    }
+  }
+
+  function drawCompositeSectionCompactAdd(startX, centerY, unitsBlue, unitsGreen, den, blue, green, type){
+    const m = metrics(type);
+    let x = startX;
+
+    const blueFull = Math.floor(unitsBlue / den);
+    const blueRem  = unitsBlue % den;
+
+    if (blueFull > 0) x += drawFullGroup(x, centerY, den, type, () => ({ fill: blue, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') }), blueFull, blue);
+
+    let greenLeft = unitsGreen;
+
+    if (blueRem > 0) {
+      const putGreen = Math.min(den - blueRem, greenLeft);
+      greenLeft -= putGreen;
+
+      x += drawOneShape(x, centerY, den, type, (i) => {
+        if (i < blueRem) return { fill: blue, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+        if (i < blueRem + putGreen) return { fill: green, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+        return { fill: COLOR_EMPTY, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+      }) + m.gap;
+    }
+
+    const greenFull = Math.floor(greenLeft / den);
+    const greenRem  = greenLeft % den;
+
+    if (greenFull > 0) x += drawFullGroup(x, centerY, den, type, () => ({ fill: green, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') }), greenFull, green);
+
+    if (greenRem > 0) {
+      x += drawOneShape(x, centerY, den, type, (i) => {
+        if (i < greenRem) return { fill: green, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+        return { fill: COLOR_EMPTY, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+      }) + m.gap;
+    }
+  }
+
+  function drawCompositeSectionCompactSub(startX, centerY, unitsAll, unitsSub, den, blue, type){
+    const m = metrics(type);
+    let x = startX;
+
+    const remain = Math.max(0, unitsAll - unitsSub);
+    let subLeft = Math.max(0, unitsSub);
+
+    const remainFull = Math.floor(remain / den);
+    const remainRem  = remain % den;
+
+    if (remainFull > 0) x += drawFullGroup(x, centerY, den, type, () => ({ fill: blue, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') }), remainFull, blue);
+
+    if (remainRem > 0 || subLeft > 0) {
+      const subInThis = Math.min(den - remainRem, subLeft);
+      subLeft -= subInThis;
+
+      if (remainRem > 0) {
+        x += drawOneShape(x, centerY, den, type, (i) => {
+          if (i < remainRem) return { fill: blue, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+          if (i < remainRem + subInThis) return { fill: "url(#subHatch)", stroke: COLOR_SUB, strokeWidth:"2", dash:"4 3" };
+          return { fill: COLOR_EMPTY, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+        }) + m.gap;
+      }
+    }
+
+    const subFull = Math.floor(subLeft / den);
+    const subRem  = subLeft % den;
+
+    if (subFull > 0) {
+      x += drawFullGroup(
+        x, centerY, den, type,
+        () => ({ fill:"url(#subHatch)", stroke: COLOR_SUB, strokeWidth:"2", dash:"4 3" }),
+        subFull, COLOR_SUB
+      );
+    }
+
+    if (subRem > 0) {
+      x += drawOneShape(x, centerY, den, type, (i) => {
+        if (i < subRem) return { fill:"url(#subHatch)", stroke: COLOR_SUB, strokeWidth:"2", dash:"4 3" };
+        return { fill: COLOR_EMPTY, stroke:"#ffffff", strokeWidth:(type==='circle'?'1.5':'1') };
+      }) + m.gap;
+    }
+  }
+
+  function drawFullGroup(x, centerY, den, type, styleFn, count, badgeColor){
+    const m = metrics(type);
+
+    const drawCount = (count >= COMPACT_WHOLE_THRESHOLD) ? 1 : count;
+    for (let i=0; i<drawCount; i++){
+      drawOneShape(x + i*(m.step), centerY, den, type, styleFn);
+    }
+
+    if (count >= COMPACT_WHOLE_THRESHOLD) {
+      const c = shapeCenter(x, centerY, type);
+      drawBadge(c.cx, c.cy, `×${count}`, badgeColor);
+      return m.step;
+    }
+    return drawCount * m.step;
+  }
+
+  function shapeCenter(x, centerY, type){
+    const m = metrics(type);
+    if (type === 'circle') return { cx: x + m.size, cy: centerY };
+    return { cx: x + m.size/2, cy: centerY };
+  }
+
+  function drawOneShape(x, centerY, den, type, sliceStyleFn){
+    const m = metrics(type);
+    const size = m.size;
+
+    for (let i = 0; i < den; i++) {
+      const st = sliceStyleFn(i) || {};
+      const fill = st.fill ?? COLOR_EMPTY;
+      const stroke = st.stroke ?? "#ffffff";
+      const strokeWidth = st.strokeWidth ?? ((type === 'circle') ? "1.5" : "1");
+      const dash = st.dash ?? null;
+
+      if (type === 'circle') drawCircleSlice(x + size, centerY, size, i, den, fill, stroke, strokeWidth, dash);
+      else drawSquareSlice(x, centerY - size/2, size, i, den, fill, stroke, strokeWidth, dash);
+    }
+
+    drawOutline(x, centerY, size, type);
+    return (type === 'circle' ? 100 : 90); // 図形本体幅（gapは呼び出し側で足す）
+  }
+
+  function drawOutline(x, centerY, size, type){
+    if (type === 'circle') {
+      const outline = document.createElementNS(SVGNS, "circle");
+      outline.setAttribute("cx", x + size);
+      outline.setAttribute("cy", centerY);
+      outline.setAttribute("r", size);
+      outline.setAttribute("fill", "none");
+      outline.setAttribute("stroke", "#e2e8f0");
+      outline.setAttribute("stroke-width", "1");
+      DRAW_PARENT.appendChild(outline);
+    } else {
+      const border = document.createElementNS(SVGNS, "rect");
+      border.setAttribute("x", x);
+      border.setAttribute("y", centerY - size/2);
+      border.setAttribute("width", size);
+      border.setAttribute("height", size);
+      border.setAttribute("fill", "none");
+      border.setAttribute("stroke", "#e2e8f0");
+      border.setAttribute("stroke-width", "2");
+      DRAW_PARENT.appendChild(border);
+    }
+  }
+
+  function drawBadge(cx, cy, text, color){
+    const w = 18 + (text.length * 10);
+    const h = 22;
+
+    const bg = document.createElementNS(SVGNS, "rect");
+    bg.setAttribute("x", cx - w/2);
+    bg.setAttribute("y", cy - h/2);
+    bg.setAttribute("width", w);
+    bg.setAttribute("height", h);
+    bg.setAttribute("rx", "10");
+    bg.setAttribute("fill", "#ffffff");
+    bg.setAttribute("opacity", "0.88");
+    bg.setAttribute("stroke", color);
+    bg.setAttribute("stroke-width", "2");
+    DRAW_PARENT.appendChild(bg);
+
+    const t = document.createElementNS(SVGNS, "text");
+    t.setAttribute("x", cx);
+    t.setAttribute("y", cy + 7);
+    t.setAttribute("font-size", "16px");
+    t.setAttribute("font-weight", "900");
+    t.setAttribute("fill", color);
+    t.setAttribute("text-anchor", "middle");
+    t.textContent = text;
+    DRAW_PARENT.appendChild(t);
+  }
+
+  function appendDefs(){
+    const defs = document.createElementNS(SVGNS, "defs");
+
+    const pattern = document.createElementNS(SVGNS, "pattern");
+    pattern.setAttribute("id", "subHatch");
+    pattern.setAttribute("patternUnits", "userSpaceOnUse");
+    pattern.setAttribute("width", "8");
+    pattern.setAttribute("height", "8");
+    pattern.setAttribute("patternTransform", "rotate(45)");
+
+    const bg = document.createElementNS(SVGNS, "rect");
+    bg.setAttribute("width", "8");
+    bg.setAttribute("height", "8");
+    bg.setAttribute("fill", "#fee2e2");
+    pattern.appendChild(bg);
+
+    const line = document.createElementNS(SVGNS, "line");
+    line.setAttribute("x1", "0");
+    line.setAttribute("y1", "0");
+    line.setAttribute("x2", "0");
+    line.setAttribute("y2", "8");
+    line.setAttribute("stroke", COLOR_SUB);
+    line.setAttribute("stroke-width", "3");
+    line.setAttribute("opacity", "0.85");
+    pattern.appendChild(line);
+
+    defs.appendChild(pattern);
+    visualizer.appendChild(defs);
+  }
+
+  function drawZeroToken(x, y, text){
+    const t = document.createElementNS(SVGNS, "text");
+    t.setAttribute("x", x);
+    t.setAttribute("y", y + 10);
+    t.setAttribute("font-size", "40px");
+    t.setAttribute("font-weight", "900");
+    t.setAttribute("fill", "#94a3b8");
+    t.setAttribute("text-anchor", "middle");
+    t.textContent = text;
+    DRAW_PARENT.appendChild(t);
+  }
+
+  function drawCircleSlice(cx, cy, r, index, total, fill, stroke, strokeWidth, dashArray) {
+    const startAngle = (index * 360 / total) - 90;
+    const endAngle = ((index + 1) * 360 / total) - 90;
+    const pathData = createArcPath(cx, cy, r, startAngle, endAngle);
+
+    const segment = document.createElementNS(SVGNS, "path");
+    segment.setAttribute("d", pathData);
+    segment.setAttribute("fill", fill);
+    segment.setAttribute("stroke", stroke);
+    segment.setAttribute("stroke-width", strokeWidth);
+    if (dashArray) segment.setAttribute("stroke-dasharray", dashArray);
+    DRAW_PARENT.appendChild(segment);
+  }
+
+  function drawSquareSlice(x, y, size, index, total, fill, stroke, strokeWidth, dashArray) {
+    const step = size / total;
+
+    const rect = document.createElementNS(SVGNS, "rect");
+    rect.setAttribute("x", x + (index * step));
+    rect.setAttribute("y", y);
+    rect.setAttribute("width", step);
+    rect.setAttribute("height", size);
+    rect.setAttribute("fill", fill);
+    rect.setAttribute("stroke", stroke);
+    rect.setAttribute("stroke-width", strokeWidth);
+    if (dashArray) rect.setAttribute("stroke-dasharray", dashArray);
+    DRAW_PARENT.appendChild(rect);
+  }
+
+  function createArcPath(x, y, r, startAngle, endAngle) {
+    const startRad = (Math.PI / 180) * startAngle;
+    const endRad = (Math.PI / 180) * endAngle;
+
+    const x1 = x + r * Math.cos(startRad);
+    const y1 = y + r * Math.sin(startRad);
+    const x2 = x + r * Math.cos(endRad);
+    const y2 = y + r * Math.sin(endRad);
+
+    const largeArcFlag = (endAngle - startAngle) > 180 ? 1 : 0;
+    return `M ${x} ${y} L ${x1} ${y1} A ${r} ${r} 0 ${largeArcFlag} 1 ${x2} ${y2} Z`;
+  }
+
+  function drawText(x, y, text, size, color) {
+    const t = document.createElementNS(SVGNS, "text");
+    t.setAttribute("x", x);
+    t.setAttribute("y", y);
+    t.setAttribute("font-size", size);
+    t.setAttribute("font-weight", "900");
+    t.setAttribute("fill", color);
+    t.setAttribute("text-anchor", "middle");
+    t.textContent = text;
+    DRAW_PARENT.appendChild(t);
+  }
+
+  function showExplanation(d1, d2, lcm, reduced) {
+    explanation.classList.remove('hidden');
+
+    const opText = (currentOp === '+') ? 'あわせて' : 'ひいて';
+    let html = '';
+
+    if (d1 === d2) {
+      html += `<p class="font-black text-lg mb-2">💡 ポイント</p>
+               <p>ぶんぼが同じなので、そのまま「ぶんし」を${opText}OKだよ！</p>`;
+    } else {
+      const k1 = lcm / d1;
+      const k2 = lcm / d2;
+      html += `<p class="font-black text-lg mb-2">💡 通分（つうぶん）のヒント</p>
+               <p>ぶんぼを <strong>${lcm}</strong> にそろえるよ。</p>
+               <ul class="list-disc pl-5 mt-2">
+                 <li>分数①：${d1} × ${k1} ＝ ${lcm}</li>
+                 <li>分数②：${d2} × ${k2} ＝ ${lcm}</li>
+               </ul>`;
+    }
+
+    html += `<div class="mt-4 p-3 rounded-xl bg-white/70 border border-yellow-200">
+               <p class="font-black">🧩 図が多いときは…</p>
+               <p class="text-sm mt-1">整数が2以上のとき、図は「×」でまとめて見やすくしているよ。</p>
+               <p class="text-sm mt-1">それでも長いときは、答えを2段目に表示するよ。</p>
+             </div>`;
+
+    const canReduce = reduced && reduced.gcd > 1 && lastAnswerBase && lastAnswerBase.n > 0;
+    if (canReduce) {
+      html += `<div class="mt-3 p-3 rounded-xl bg-white/70 border border-yellow-200">
+                 <p class="font-black">✂️ 約分できるよ</p>
+                 <p class="text-sm mt-1">「約分」ボタンを押すと、答えがもっとかんたんな形になるよ。</p>
+               </div>`;
+    }
+
+    explanation.innerHTML = html;
+  }
+
+  function showError(msg) {
+    visualizer.innerHTML = `<text x="500" y="260" text-anchor="middle" fill="#ef4444" font-size="20" font-weight="900">${msg}</text>`;
+  }
+
+  // 初回
+  calculateAndDraw();
+</script>
+</body>
+</html>
